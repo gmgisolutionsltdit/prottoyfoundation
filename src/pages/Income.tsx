@@ -113,12 +113,18 @@ export default function Income() {
   // Section 6.1 — From/To date-range filter (independent of the single Target Month filter above).
   const [fromDate, setFromDate] = useUrlParam("from", "");
   const [toDate, setToDate] = useUrlParam("to", "");
-  const [sortByRaw, setSortBy] = useUrlParam("sort", "date");
+  // Single "by:dir" param rather than two sibling useUrlParam calls — each
+  // closes over its own useSearchParams() snapshot, so firing both setters
+  // back-to-back (as the dropdown and handleSortClick below used to) has the
+  // second call's patch overwrite the first's, silently dropping the sort
+  // field and leaving only the direction applied. One param, no race.
+  const [sortRaw, setSortRaw] = useUrlParam("sort", "date:desc");
+  const [sortByRaw, sortDirRaw] = sortRaw.split(":");
   const sortBy = (["date", "amount", "member", "for_month"] as const).includes(sortByRaw as "date")
     ? (sortByRaw as "date" | "amount" | "member" | "for_month")
     : "date";
-  const [sortDirRaw, setSortDir] = useUrlParam("dir", "desc");
   const sortDir = sortDirRaw === "asc" ? "asc" : "desc";
+  const setSort = (by: typeof sortBy, dir: "asc" | "desc") => setSortRaw(`${by}:${dir}`);
   const [page, setPage] = useUrlNumberParam("page", 1);
   const [pageSize, setPageSize] = useState(25);
   // Set by the Members page's "Record income" quick action (item 19) —
@@ -238,10 +244,9 @@ export default function Income() {
     member: "asc",
   };
   function handleSortClick(column: typeof sortBy) {
-    if (sortBy === column) setSortDir(sortDir === "asc" ? "desc" : "asc");
+    if (sortBy === column) setSort(column, sortDir === "asc" ? "desc" : "asc");
     else {
-      setSortBy(column);
-      setSortDir(sortDefaults[column]);
+      setSort(column, sortDefaults[column]);
     }
   }
 
@@ -485,11 +490,7 @@ export default function Income() {
                 onChange={(e) => setMonthFilter(e.target.value)}
                 aria-label="Target month"
               />
-              <Select value={`${sortBy}:${sortDir}`} onValueChange={(v) => {
-                const [by, dir] = v.split(":");
-                setSortBy(by as "date" | "amount" | "member" | "for_month");
-                setSortDir(dir as "asc" | "desc");
-              }}>
+              <Select value={`${sortBy}:${sortDir}`} onValueChange={(v) => setSortRaw(v)}>
                 <SelectTrigger className="w-full sm:w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="date:desc">Date — newest first</SelectItem>

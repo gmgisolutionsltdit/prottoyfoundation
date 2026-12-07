@@ -49,13 +49,19 @@ export default function Dues() {
     setFundFiltersRaw([...resolved].join(","));
   };
   const [endMonth, setEndMonth] = useUrlParam("upto", defaultEnd);
-  // Section 2.2 — sorting.
-  const [sortByRaw, setSortBy] = useUrlParam("sort", "member");
+  // Section 2.2 — sorting. Kept as a single "by:dir" URL param rather than two
+  // separate useUrlParam calls: each useUrlParam closes over its own snapshot
+  // of useSearchParams(), so two sibling setters invoked back-to-back in the
+  // same handler (setSortBy(...); setSortDir(...)) each build their patch from
+  // the same pre-update params — the second call's write clobbers the first's,
+  // silently dropping the sort-field change. One param, one setter, no race.
+  const [sortRaw, setSortRaw] = useUrlParam("sort", "member:asc");
+  const [sortByRaw, sortDirRaw] = sortRaw.split(":");
   const sortBy = (["member", "memberNo", "amount", "date", "status", "fund"] as const).includes(sortByRaw as "member")
     ? (sortByRaw as "member" | "memberNo" | "amount" | "date" | "status" | "fund")
     : "member";
-  const [sortDirRaw, setSortDir] = useUrlParam("dir", "asc");
   const sortDir = sortDirRaw === "desc" ? "desc" : "asc";
+  const setSort = (by: typeof sortBy, dir: "asc" | "desc") => setSortRaw(`${by}:${dir}`);
   const [page, setPage] = useUrlNumberParam("page", 1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -132,10 +138,9 @@ export default function Dues() {
     fund: "asc",
   };
   function handleSortClick(column: typeof sortBy) {
-    if (sortBy === column) setSortDir(sortDir === "asc" ? "desc" : "asc");
+    if (sortBy === column) setSort(column, sortDir === "asc" ? "desc" : "asc");
     else {
-      setSortBy(column);
-      setSortDir(sortDefaults[column]);
+      setSort(column, sortDefaults[column]);
     }
   }
 
@@ -312,11 +317,7 @@ export default function Dues() {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="dues-sort">Sort by</Label>
-                <Select value={`${sortBy}:${sortDir}`} onValueChange={(v) => {
-                  const [by, dir] = v.split(":");
-                  setSortBy(by as typeof sortBy);
-                  setSortDir(dir as "asc" | "desc");
-                }}>
+                <Select value={`${sortBy}:${sortDir}`} onValueChange={(v) => setSortRaw(v)}>
                   <SelectTrigger id="dues-sort"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="member:asc">Member — A→Z</SelectItem>
